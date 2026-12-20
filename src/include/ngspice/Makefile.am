@@ -14,13 +14,11 @@ noinst_HEADERS = \
 	cmconstants.h	\
 	cm.h		\
 	cmproto.h	\
-	cmtypes.h	\
     colamd.h \
 	compatmode.h	\
 	complex.h	\
 	const.h		\
 	contdefs.h	\
-    cosim.h \
 	cpdefs.h	\
 	cpextern.h	\
 	cpstd.h		\
@@ -82,7 +80,6 @@ noinst_HEADERS = \
 	mif.h		\
 	mifparse.h	\
 	mifproto.h	\
-	miftypes.h	\
 	missing_math.h	\
 	mobdefs.h	\
 	modldefs.h	\
@@ -137,8 +134,14 @@ noinst_HEADERS = \
 	wincolornames.h	\
 	wstdio.h
 
-if SHARED_MODULE
+# Public d_cosim co-simulation ABI headers (self-contained, no config.h needed).
 pkginclude_HEADERS = \
+	cmtypes.h	\
+	cosim.h		\
+	miftypes.h
+
+if SHARED_MODULE
+pkginclude_HEADERS += \
 	sharedspice.h
 endif SHARED_MODULE
 
