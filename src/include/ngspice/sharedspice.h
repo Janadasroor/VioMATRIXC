@@ -168,6 +168,9 @@ typedef struct ngcomplex ngcomplex_t;
 #endif
 
 /* NG_BOOL is the boolean variable at the ngspice interface.*/
+#ifndef __cplusplus
+#include <stdbool.h>
+#endif
 typedef bool NG_BOOL;
 
 /* vector info obtained from any vector in ngspice.dll.

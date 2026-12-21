@@ -183,6 +183,11 @@ static void *cosim_dlopen(const char *fn)
     void        *handle;
     char         path[2048];
 
+    int is_abs = (fn[0] == '/');
+#if defined (__MINGW32__) || defined (__CYGWIN__) || defined (_MSC_VER)
+    if (fn[0] == '\\' || (fn[0] != '\0' && fn[1] == ':'))
+        is_abs = 1;
+#endif
     l1 = strlen(fn);
     for (xp = exts; *xp; xp++) {
         l2 = strlen(*xp);
@@ -192,7 +197,7 @@ static void *cosim_dlopen(const char *fn)
         handle = dlopen(path, FLAGS);
         if (handle)
             return handle;
-        if (TESTFN(path))       // File exists.
+        if (TESTFN(path) || is_abs) // File exists, or absolute path already tried.
             break;
         snprintf(path, sizeof path,  NGSPICELIBDIR "/%s%s", fn, *xp);
         handle = dlopen(path, FLAGS);
@@ -249,8 +254,10 @@ static void output(struct instance *ip, ARGS)
 
     delay = PARAM(delay) - (TIME - ip->info.vtime);
     if (delay <= 0) {
-        cm_message_printf("WARNING: output scheduled with impossible "
-                          "delay (%g) at %g/%g.", delay, TIME, ip->info.vtime);
+        if (!(ip->last_step == 0.0 && ip->info.vtime == 0.0)) {
+            cm_message_printf("WARNING: output scheduled with impossible "
+                              "delay (%g) at %g/%g.", delay, TIME, ip->info.vtime);
+        }
         delay = 1e-12;
     }
     out_vals = (Digital_t *)cm_event_get_ptr(1, 0);
@@ -516,7 +523,7 @@ void ucm_d_cosim(ARGS)
             return;
         }
         ifp = (void (*)(struct co_info *))dlsym(handle, "Cosim_setup");
-        if (*ifp == NULL) {
+        if (ifp == NULL) {
             cm_message_printf("ERROR: no entry function in %s", fn);
             cm_message_send(dlerror());
             dlclose(handle);
