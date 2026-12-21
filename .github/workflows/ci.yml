@@ -173,7 +173,7 @@ jobs:
   # ------------------------------------------------------------------
   macos:
     if: github.event_name != 'workflow_dispatch' || inputs.macos
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
 
@@ -268,7 +268,7 @@ jobs:
           mkdir -p build-shared
           cd build-shared
           ../configure --with-ngshared --enable-cider --enable-vicompat \
-            --prefix=$PWD/staging LDFLAGS="-fopenmp"
+            --disable-openmp --prefix=$PWD/staging
 
       - name: Build
         run: mingw32-make -j$(nproc) -C build-shared
