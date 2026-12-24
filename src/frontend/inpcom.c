@@ -234,8 +234,8 @@ static char *keep_case_of_cider_param(char *buffer)
             numq++; 
         }
     }
-    if (numq == 2) {
-        /* One pair of double quotes */
+    if (numq >= 2 && (numq % 2) == 0) {
+        /* Balanced pairs of double quotes */
         for (s = buffer; *s && (*s != '\n'); s++) {
             if (*s == '\"') {
                 keep_case = (keep_case == 0 ? 1 : 0); 
