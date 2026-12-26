@@ -89,6 +89,8 @@ jobs:
               cp "build-shared/src/xspice/icm/$d/$d.cm" build-shared/staging/cm/
             fi
           done
+          mkdir -p build-shared/staging/include/ngspice
+          cp build-shared/src/include/ngspice/config.h build-shared/staging/include/ngspice/config.h
 
       - name: Package
         if: startsWith(github.ref, 'refs/tags/v')
@@ -155,6 +157,8 @@ jobs:
               cp "build-shared/src/xspice/icm/$d/$d.cm" build-shared/staging/cm/
             fi
           done
+          mkdir -p build-shared/staging/include/ngspice
+          cp build-shared/src/include/ngspice/config.h build-shared/staging/include/ngspice/config.h
 
       - name: Package
         if: startsWith(github.ref, 'refs/tags/v')
@@ -221,6 +225,8 @@ jobs:
               cp "build-shared/src/xspice/icm/$d/$d.cm" build-shared/staging/cm/
             fi
           done
+          mkdir -p build-shared/staging/include/ngspice
+          cp build-shared/src/include/ngspice/config.h build-shared/staging/include/ngspice/config.h
 
       - name: Package
         if: startsWith(github.ref, 'refs/tags/v')
@@ -284,6 +290,8 @@ jobs:
               cp "build-shared/src/xspice/icm/$d/$d.cm" build-shared/staging/cm/
             fi
           done
+          mkdir -p build-shared/staging/include/ngspice
+          cp build-shared/src/include/ngspice/config.h build-shared/staging/include/ngspice/config.h
 
       - name: Package
         shell: pwsh
