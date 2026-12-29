@@ -49,17 +49,18 @@ static int jit_id_match(const char* s1, const char* s2) {
     strncpy(buf2, p2, 255);
     buf2[255] = '\0';
     
-    char *e1 = buf1 + strlen(buf1) - 1;
-    if (e1 >= buf1 && *e1 == '\"') *e1 = '\0';
+    size_t len1 = strlen(buf1);
+    if (len1 > 0 && buf1[len1 - 1] == '\"') buf1[len1 - 1] = '\0';
     
-    char *e2 = buf2 + strlen(buf2) - 1;
-    if (e2 >= buf2 && *e2 == '\"') *e2 = '\0';
+    size_t len2 = strlen(buf2);
+    if (len2 > 0 && buf2[len2 - 1] == '\"') buf2[len2 - 1] = '\0';
     
     return strcasecmp(buf1, buf2) == 0;
 }
 
 VIOSPICE_ENGINE_API
 void ngSpice_RegisterJitLogic(const char* block_id, viospice_jit_func_t func_ptr) {
+    if (!block_id) return;
     JITRegistryNode* current = jit_registry_head;
     while (current != NULL) {
         if (jit_id_match(current->block_id, block_id)) {
@@ -71,6 +72,10 @@ void ngSpice_RegisterJitLogic(const char* block_id, viospice_jit_func_t func_ptr
     JITRegistryNode* new_node = (JITRegistryNode*)malloc(sizeof(JITRegistryNode));
     if (new_node) {
         new_node->block_id = strdup(block_id);
+        if (!new_node->block_id) {
+            free(new_node);
+            return;
+        }
         new_node->func_ptr = func_ptr;
         new_node->v2_func_ptr = NULL;
         new_node->next = jit_registry_head;
@@ -80,6 +85,7 @@ void ngSpice_RegisterJitLogic(const char* block_id, viospice_jit_func_t func_ptr
 
 VIOSPICE_ENGINE_API
 void ngSpice_RegisterJitLogicV2(const char* block_id, viospice_jit_v2_func_t func_ptr) {
+    if (!block_id) return;
     JITRegistryNode* current = jit_registry_head;
     while (current != NULL) {
         if (jit_id_match(current->block_id, block_id)) {
@@ -91,6 +97,10 @@ void ngSpice_RegisterJitLogicV2(const char* block_id, viospice_jit_v2_func_t fun
     JITRegistryNode* new_node = (JITRegistryNode*)malloc(sizeof(JITRegistryNode));
     if (new_node) {
         new_node->block_id = strdup(block_id);
+        if (!new_node->block_id) {
+            free(new_node);
+            return;
+        }
         new_node->func_ptr = NULL;
         new_node->v2_func_ptr = func_ptr;
         new_node->next = jit_registry_head;

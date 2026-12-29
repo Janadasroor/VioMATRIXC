@@ -425,8 +425,9 @@ static int is_xspice_model(char* buf)
     }
     s = make_lower_case_copy(buf);
     if (!s) return 0;
-    if (strstr(s, "filesource") || strstr(s, "table2d") || strstr(s, "table3d") || 
-        strstr(s, "d_state") || strstr(s, "d_source") || strstr(s, "d_process") || strstr(s, "d_cosim")) {
+    if (strstr(s, "filesource") || strstr(s, "table2d") || strstr(s, "table3d") ||
+        strstr(s, "d_state") || strstr(s, "d_source") || strstr(s, "d_process") ||
+        strstr(s, "d_cosim") || strstr(s, "viospice_jit")) {
         tfree(s);
         return 1;
     }

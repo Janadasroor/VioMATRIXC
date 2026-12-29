@@ -1464,7 +1464,7 @@ struct card *pspice_compat(struct card *oldcard)
                     lstr = newstr;
                 }
                 tfree(card->line);
-                if (lstr[strlen(lstr) - 1] == ')')
+                if (lstr[0] != '\0' && lstr[strlen(lstr) - 1] == ')')
                     card->line = tprintf(".model %s sw ( %s", modname, lstr);
                 else
                     card->line = tprintf(".model %s sw %s", modname, lstr);
@@ -1483,7 +1483,7 @@ struct card *pspice_compat(struct card *oldcard)
                 char ron_str[64], roff_str[64], vt_str[64], vh_str[64];
                 int has_paren;
 
-                has_paren = (lstr[strlen(lstr) - 1] == ')');
+                has_paren = (lstr[0] != '\0' && lstr[strlen(lstr) - 1] == ')');
 
                 /* extract ron */
                 if ((p = strstr(lstr, "ron="))) {
@@ -4757,9 +4757,10 @@ void ltspice_compat_a(struct card *oldcard)
                             tfree(card->line);
                             card->line = copy(new_model);
                     }
-                    tfree(type); tfree(params);
-                }
-                tfree(modeltype_full);
+                    }
+                    tfree(type);
+                    tfree(params);
+                    tfree(modeltype_full);
             }
             tfree(modname);
             tfree(tmp);

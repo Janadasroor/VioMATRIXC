@@ -232,7 +232,8 @@ static void accept_output(struct co_info *pinfo,
     if (ip->op_pending == 0) {
         /* Prepare pending output. */
 
-        memcpy(ip->out_vals, out_vals, ip->out_ports * sizeof *ip->out_vals);
+        memcpy(ip->out_vals, out_vals,
+               (ip->out_ports + ip->inout_ports) * sizeof *ip->out_vals);
         ip->op_pending = 1;
     }
     ip->out_vals[bit_num] = *val;
@@ -353,9 +354,13 @@ static int advance(struct instance *ip, ARGS)
                     when = ip->last_step - delta;
                 }
 
-		do {
-                    when += delta;
-                } while (cm_analog_set_temp_bkpt(when));
+                if (delta > 0.0) {
+                    int iter = 0;
+                    do {
+                        when += delta;
+                        ++iter;
+                    } while (iter < 1024 && cm_analog_set_temp_bkpt(when));
+                }
             }
 
             /* Any remaining input events are in an alternate future. */
@@ -553,6 +558,8 @@ void ucm_d_cosim(ARGS)
                 for (i = 0; i < ip->info.lib_argc; ++i)
                     args[i] = PARAM(lib_args[i]);
                 args[i] = NULL;
+            } else {
+                ip->info.lib_argc = 0;
             }
             *(char ***)&ip->info.lib_argv = args;
         }
@@ -569,6 +576,8 @@ void ucm_d_cosim(ARGS)
                 for (i = 0; i < ip->info.sim_argc; ++i)
                     args[i] = PARAM(sim_args[i]);
                 args[i] = NULL;
+            } else {
+                ip->info.sim_argc = 0;
             }
             *(char ***)&ip->info.sim_argv = args;
         }
@@ -635,8 +644,11 @@ void ucm_d_cosim(ARGS)
     no_out_vals:
         free(ip->q);
     no_q:
+        free((void *)ip->info.lib_argv);
+        free((void *)ip->info.sim_argv);
         free(ip);
     no_ip:
+        dlclose(handle);
         cm_message_send("No memory!");
         return;
     }

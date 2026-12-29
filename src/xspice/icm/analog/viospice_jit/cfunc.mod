@@ -59,34 +59,65 @@ static void* viospice_jit_lookup_v2(const char* block_id) {
 
 void cm_viospice_jit_block(ARGS) {
     int i, size;
-    double *inputs;
+    double stack_in[64];
+    double stack_jac[64];
+    double *inputs = stack_in;
+    double *jacobian = stack_jac;
+    int heap_in = 0, heap_jac = 0;
     const char *block_id;
     viospice_jit_func_t jit_func;
     viospice_jit_v2_func_t jit_v2_func;
     double base_output;
-    double *jacobian;
+    int has_partial;
 
     size = PORT_SIZE(in);
-    inputs = (double *) alloca(size * sizeof(double));
+    if (size <= 0) {
+        OUTPUT(out) = 0.0;
+        return;
+    }
+
+    if (size > 64) {
+        inputs = (double *) malloc((size_t)size * sizeof(double));
+        if (!inputs) {
+            OUTPUT(out) = 0.0;
+            return;
+        }
+        heap_in = 1;
+    }
 
     for (i = 0; i < size; i++) {
         inputs[i] = INPUT(in[i]);
     }
 
+    has_partial = (mif_private && mif_private->conn && mif_private->conn[1] &&
+                   mif_private->conn[1]->port && mif_private->conn[1]->port[0] &&
+                   mif_private->conn[1]->port[0]->partial &&
+                   mif_private->conn[1]->port[0]->partial[0].port);
+
     block_id = PARAM_NULL(jit_id) ? "default" : PARAM(jit_id);
-    
+
     /* Try V2 first (analytic Jacobian) */
     jit_v2_func = (viospice_jit_v2_func_t)viospice_jit_lookup_v2(block_id);
     if (jit_v2_func) {
-        jacobian = (double *) alloca(size * sizeof(double));
+        if (size > 64) {
+            jacobian = (double *) malloc((size_t)size * sizeof(double));
+            if (!jacobian) {
+                OUTPUT(out) = 0.0;
+                if (heap_in) free(inputs);
+                return;
+            }
+            heap_jac = 1;
+        }
         jit_v2_func(block_id, TIME, (const double*)inputs, &base_output, jacobian);
-        
+
         OUTPUT(out) = base_output;
-        if (mif_private->conn[1]->port[0]->partial && mif_private->conn[1]->port[0]->partial[0].port) {
+        if (has_partial) {
             for (i = 0; i < size; i++) {
                 PARTIAL(out, in[i]) = jacobian[i];
             }
         }
+        if (heap_jac) free(jacobian);
+        if (heap_in) free(inputs);
         return;
     }
 
@@ -97,7 +128,7 @@ void cm_viospice_jit_block(ARGS) {
         base_output = jit_func(TIME, (const double*)inputs);
         OUTPUT(out) = base_output;
 
-        if (mif_private->conn[1]->port[0]->partial && mif_private->conn[1]->port[0]->partial[0].port) {
+        if (has_partial) {
             for (i = 0; i < size; i++) {
                 double saved = inputs[i];
                 double delta = 1e-6 * fmax(1.0, fabs(saved));
@@ -111,10 +142,12 @@ void cm_viospice_jit_block(ARGS) {
         }
     } else {
         OUTPUT(out) = 0.0;
-        if (mif_private->conn[1]->port[0]->partial && mif_private->conn[1]->port[0]->partial[0].port) {
+        if (has_partial) {
             for (i = 0; i < size; i++) {
                 PARTIAL(out, in[i]) = 0.0;
             }
         }
     }
+
+    if (heap_in) free(inputs);
 }
