@@ -649,6 +649,8 @@ static struct card *the_last_card(struct card *startcard)
 
 }
 
+static bool parse_eng_number(const char *str, double *result);
+
 static struct card *u_instances(struct card *startcard)
 {
     struct card *card, *returncard = NULL, *subcktcard = NULL;
@@ -1491,7 +1493,7 @@ struct card *pspice_compat(struct card *oldcard)
                     if (end > val) {
                         char saved = *end;
                         *end = '\0';
-                        ron_val = atof(val);
+                        parse_eng_number(val, &ron_val);
                         *end = saved;
                     }
                 }
@@ -1503,7 +1505,7 @@ struct card *pspice_compat(struct card *oldcard)
                     if (end > val) {
                         char saved = *end;
                         *end = '\0';
-                        roff_val = atof(val);
+                        parse_eng_number(val, &roff_val);
                         *end = saved;
                     }
                 }
@@ -1515,7 +1517,7 @@ struct card *pspice_compat(struct card *oldcard)
                     if (end > val) {
                         char saved = *end;
                         *end = '\0';
-                        von_val = atof(val);
+                        parse_eng_number(val, &von_val);
                         *end = saved;
                     }
                 }
@@ -1527,14 +1529,22 @@ struct card *pspice_compat(struct card *oldcard)
                     if (end > val) {
                         char saved = *end;
                         *end = '\0';
-                        voff_val = atof(val);
+                        parse_eng_number(val, &voff_val);
                         *end = saved;
                     }
                 }
 
+                /* PSpice VSWITCH(Von, Voff) is non-hysteretic around midpoint
+                 * VT = (Von + Voff) / 2. Using VH = 0 prevents SW hysteresis
+                 * latching when Voff is near 0V. If Von < Voff (inverted
+                 * switch), swap Ron and Roff. */
+                if (von_val < voff_val) {
+                    double tmp_r = ron_val;
+                    ron_val = roff_val;
+                    roff_val = tmp_r;
+                }
                 vt_val = (von_val + voff_val) / 2.0;
-                vh_val = (von_val > voff_val ? von_val - voff_val : voff_val - von_val);
-                if (vh_val < 1e-12) vh_val = 1e-6;
+                vh_val = 0.0;
 
                 snprintf(ron_str, sizeof(ron_str), "%.15g", ron_val);
                 snprintf(roff_str, sizeof(roff_str), "%.15g", roff_val);
@@ -4522,18 +4532,40 @@ void ltspice_compat_a(struct card *oldcard)
                         type = copy(modeltype_full);
                         char *p = paren + 1;
                         char *end = strchr(p, ')');
-                        if (end) *end = '\0';
-                        params = copy(p);
+                        if (end) {
+                            *end = '\0';
+                            params = copy(p);
+                        } else {
+                            /* gettok() split at whitespace inside TYPE(p1 p2 ...):
+                             * rejoin p with the remaining tokens in str up to ')'. */
+                            char *rest = str;
+                            while (*rest == ' ' || *rest == '\t') rest++;
+                            char *rend = strchr(rest, ')');
+                            if (rend) *rend = '\0';
+                            if (*p && *rest)
+                                params = tprintf("%s %s", p, rest);
+                            else if (*rest)
+                                params = copy(rest);
+                            else
+                                params = copy(p);
+                        }
                     } else {
                         type = copy(modeltype_full);
-                        /* For space-separated format .model NAME type param=val ...
-                         * the remaining tokens in str are the params. Read them all. */
+                        /* For .model NAME type (param=val ...) or .model NAME type param=val ...
+                         * read all remaining tokens in str and strip enclosing parentheses. */
                         char *rest = str;
                         while (*rest == ' ' || *rest == '\t') rest++;
+                        if (*rest == '(') {
+                            rest++;
+                            while (*rest == ' ' || *rest == '\t') rest++;
+                        }
                         if (*rest) {
                             char *end = rest + strlen(rest) - 1;
-                            while (end > rest && (*end == ' ' || *end == '\t')) end--;
-                            *(end + 1) = '\0';
+                            while (end > rest && (*end == ' ' || *end == '\t' || *end == ')')) end--;
+                            if (*end == ')')
+                                *end = '\0';
+                            else
+                                *(end + 1) = '\0';
                             params = copy(rest);
                         }
                     }
@@ -4701,9 +4733,17 @@ void ltspice_compat_a(struct card *oldcard)
                         }
 
                         if (has_von_voff) {
+                            /* PSpice VSWITCH(Von, Voff) is non-hysteretic around midpoint
+                             * VT = (Von + Voff) / 2. Using VH = 0 prevents SW hysteresis
+                             * latching when Voff is near 0V. If Von < Voff (inverted
+                             * switch), swap Ron and Roff. */
+                            if (von_val < voff_val) {
+                                double tmp_r = ron_val;
+                                ron_val = roff_val;
+                                roff_val = tmp_r;
+                            }
                             vt_val = (von_val + voff_val) / 2.0;
-                            vh_val = (von_val > voff_val) ? (von_val - voff_val) : (voff_val - von_val);
-                            if (vh_val < 1e-12) vh_val = 1e-6;
+                            vh_val = 0.0;
                         } else if (!has_vt_vh) {
                             vt_val = 0.0;
                             vh_val = 0.001;
