@@ -29,28 +29,31 @@ jobs:
       - name: Bootstrap
         run: ./autogen.sh
 
-      - name: Configure (shared)
+      - name: Configure & Build (shared)
         run: |
           mkdir -p build-shared
-          cd build-shared
-          ../configure --with-ngshared --enable-cider --enable-vicompat \
-            --prefix=$PWD/staging
+          (cd build-shared && ../configure --with-ngshared --enable-cider --enable-vicompat --prefix="$PWD/staging")
+          make -j$(nproc) -C build-shared
 
-      - name: Build shared
-        run: make -j$(nproc) -C build-shared
+      - name: Configure & Build (console CLI)
+        run: |
+          mkdir -p build-console
+          (cd build-console && ../configure --without-x --enable-cider --enable-vicompat)
+          make -j$(nproc) -C build-console
 
       - name: Install & Package
         run: |
           make -C build-shared install
-          mkdir -p build-shared/staging/cm
+          mkdir -p build-shared/staging/bin build-shared/staging/cm build-shared/staging/include/ngspice
+          cp build-console/src/ngspice build-shared/staging/bin/ngspice
           for d in analog digital spice2poly tlines xtradev xtraevt; do
             if [ -f "build-shared/src/xspice/icm/$d/$d.cm" ]; then
               cp "build-shared/src/xspice/icm/$d/$d.cm" build-shared/staging/cm/
             fi
           done
-          mkdir -p build-shared/staging/include/ngspice
           cp build-shared/src/include/ngspice/config.h build-shared/staging/include/ngspice/config.h
-          (cd build-shared/staging && tar czf ../../viomatrixc-linux-x86_64.tar.gz include/ lib/ cm/)
+          build-shared/staging/bin/ngspice --version
+          (cd build-shared/staging && tar czf ../../viomatrixc-linux-x86_64.tar.gz bin/ include/ lib/ cm/)
 
       - uses: actions/upload-artifact@v4
         with:
@@ -76,28 +79,31 @@ jobs:
       - name: Bootstrap
         run: ./autogen.sh
 
-      - name: Configure (shared)
+      - name: Configure & Build (shared)
         run: |
           mkdir -p build-shared
-          cd build-shared
-          ../configure --with-ngshared --enable-cider --enable-vicompat \
-            --prefix=$PWD/staging
+          (cd build-shared && ../configure --with-ngshared --enable-cider --enable-vicompat --prefix="$PWD/staging")
+          make -j$(nproc) -C build-shared
 
-      - name: Build shared
-        run: make -j$(nproc) -C build-shared
+      - name: Configure & Build (console CLI)
+        run: |
+          mkdir -p build-console
+          (cd build-console && ../configure --without-x --enable-cider --enable-vicompat)
+          make -j$(nproc) -C build-console
 
       - name: Install & Package
         run: |
           make -C build-shared install
-          mkdir -p build-shared/staging/cm
+          mkdir -p build-shared/staging/bin build-shared/staging/cm build-shared/staging/include/ngspice
+          cp build-console/src/ngspice build-shared/staging/bin/ngspice
           for d in analog digital spice2poly tlines xtradev xtraevt; do
             if [ -f "build-shared/src/xspice/icm/$d/$d.cm" ]; then
               cp "build-shared/src/xspice/icm/$d/$d.cm" build-shared/staging/cm/
             fi
           done
-          mkdir -p build-shared/staging/include/ngspice
           cp build-shared/src/include/ngspice/config.h build-shared/staging/include/ngspice/config.h
-          (cd build-shared/staging && tar czf ../../viomatrixc-linux-arm64.tar.gz include/ lib/ cm/)
+          build-shared/staging/bin/ngspice --version
+          (cd build-shared/staging && tar czf ../../viomatrixc-linux-arm64.tar.gz bin/ include/ lib/ cm/)
 
       - uses: actions/upload-artifact@v4
         with:
@@ -120,28 +126,33 @@ jobs:
       - name: Bootstrap
         run: ./autogen.sh
 
-      - name: Configure (shared)
+      - name: Configure & Build (shared)
         run: |
           mkdir -p build-shared
-          cd build-shared
-          ../configure --with-ngshared --enable-cider --enable-vicompat \
-            --disable-openmp --prefix=$PWD/staging
+          (cd build-shared && ../configure --with-ngshared --enable-cider --enable-vicompat --disable-openmp --prefix="$PWD/staging")
+          make -j$(sysctl -n hw.logicalcpu) -C build-shared
 
-      - name: Build shared
-        run: make -j$(sysctl -n hw.logicalcpu) -C build-shared
+      - name: Configure & Build (console CLI)
+        run: |
+          export CPPFLAGS="-I$(brew --prefix readline)/include"
+          export LDFLAGS="-L$(brew --prefix readline)/lib"
+          mkdir -p build-console
+          (cd build-console && ../configure --without-x --enable-cider --enable-vicompat --disable-openmp)
+          make -j$(sysctl -n hw.logicalcpu) -C build-console
 
       - name: Install & Package
         run: |
           make -C build-shared install
-          mkdir -p build-shared/staging/cm
+          mkdir -p build-shared/staging/bin build-shared/staging/cm build-shared/staging/include/ngspice
+          cp build-console/src/ngspice build-shared/staging/bin/ngspice
           for d in analog digital spice2poly tlines xtradev xtraevt; do
             if [ -f "build-shared/src/xspice/icm/$d/$d.cm" ]; then
               cp "build-shared/src/xspice/icm/$d/$d.cm" build-shared/staging/cm/
             fi
           done
-          mkdir -p build-shared/staging/include/ngspice
           cp build-shared/src/include/ngspice/config.h build-shared/staging/include/ngspice/config.h
-          (cd build-shared/staging && tar czf ../../viomatrixc-macos-arm64.tar.gz include/ lib/ cm/)
+          build-shared/staging/bin/ngspice --version
+          (cd build-shared/staging && tar czf ../../viomatrixc-macos-arm64.tar.gz bin/ include/ lib/ cm/)
 
       - uses: actions/upload-artifact@v4
         with:
@@ -177,24 +188,37 @@ jobs:
       - name: Bootstrap
         run: ./autogen.sh
 
-      - name: Configure (shared)
+      - name: Configure & Build (shared)
         run: |
           mkdir -p build-shared
-          cd build-shared
-          ../configure --with-ngshared --enable-cider --enable-vicompat \
-            --disable-openmp --prefix=$PWD/staging
-
-      - name: Build & Install
-        run: |
+          (cd build-shared && ../configure --with-ngshared --enable-cider --enable-vicompat --disable-openmp --prefix="$PWD/staging")
           mingw32-make -j$(nproc) -C build-shared
           mingw32-make -C build-shared install
-          mkdir -p build-shared/staging/cm
+
+      - name: Configure & Build (console CLI)
+        run: |
+          mkdir -p build-console
+          (cd build-console && ../configure --with-wingui=no --enable-cider --enable-vicompat --disable-openmp)
+          mingw32-make -j$(nproc) -C build-console
+
+      - name: Stage binaries, DLLs, and code models
+        run: |
+          mkdir -p build-shared/staging/bin build-shared/staging/cm build-shared/staging/include/ngspice
+          if [ -f build-console/src/ngspice_con.exe ]; then
+            cp build-console/src/ngspice_con.exe build-shared/staging/bin/ngspice.exe
+          elif [ -f build-console/src/ngspice.exe ]; then
+            cp build-console/src/ngspice.exe build-shared/staging/bin/ngspice.exe
+          fi
+          for dll in libgcc_s_seh-1.dll libwinpthread-1.dll libstdc++-6.dll; do
+            if [ -f "/mingw64/bin/$dll" ]; then
+              cp "/mingw64/bin/$dll" build-shared/staging/bin/
+            fi
+          done
           for d in analog digital spice2poly tlines xtradev xtraevt; do
             if [ -f "build-shared/src/xspice/icm/$d/$d.cm" ]; then
               cp "build-shared/src/xspice/icm/$d/$d.cm" build-shared/staging/cm/
             fi
           done
-          mkdir -p build-shared/staging/include/ngspice
           cp build-shared/src/include/ngspice/config.h build-shared/staging/include/ngspice/config.h
 
       - name: Package
