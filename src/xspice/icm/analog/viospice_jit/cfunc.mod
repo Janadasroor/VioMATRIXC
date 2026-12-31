@@ -70,6 +70,14 @@ void cm_viospice_jit_block(ARGS) {
     double base_output;
     int has_partial;
 
+    if (!mif_private || !mif_private->conn || !mif_private->conn[1] ||
+        !mif_private->conn[1]->port || !mif_private->conn[1]->port[0]) {
+        return;
+    }
+    if (!mif_private->conn[0] || !mif_private->conn[0]->port) {
+        OUTPUT(out) = 0.0;
+        return;
+    }
     size = PORT_SIZE(in);
     if (size <= 0) {
         OUTPUT(out) = 0.0;
