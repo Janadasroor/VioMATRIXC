@@ -221,9 +221,11 @@ static void accept_output(struct co_info *pinfo,
     struct instance *ip = (struct instance *)pinfo; // First member.
     Digital_t       *out_vals;                      // XSPICE rotating memory.
 
-    if (bit_num >= ip->out_ports + ip->inout_ports)
+    if (!ip || !val || bit_num >= ip->out_ports + ip->inout_ports)
         return;
     out_vals = (Digital_t *)cm_event_get_ptr(1, 0);
+    if (!out_vals || !ip->out_vals)
+        return;
     DBG("Change %s %d/%d->%d/%d vtime %g",
         cm_get_node_name("d_out", bit_num),
         out_vals[bit_num].state, out_vals[bit_num].strength,
