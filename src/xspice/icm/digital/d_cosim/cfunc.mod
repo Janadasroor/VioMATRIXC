@@ -224,6 +224,10 @@ static void accept_output(struct co_info *pinfo,
     if (!ip || !val || bit_num >= ip->out_ports + ip->inout_ports)
         return;
     out_vals = (Digital_t *)cm_event_get_ptr(1, 0);
+    if (!out_vals) {
+        ip->op_pending = 0;
+        return;
+    }
     if (!out_vals || !ip->out_vals)
         return;
     DBG("Change %s %d/%d->%d/%d vtime %g",
@@ -588,9 +592,18 @@ void ucm_d_cosim(ARGS)
 
         (*ifp)(&ip->info);
 
-        /* Check lengths. */
+        /* Check lengths and required callback pointers before exposing ip. */
 
         ins = PORT_NULL(d_in) ? 0 : (unsigned int)PORT_SIZE(d_in);
+        if (!ip->info.step || ((ins + inouts > 0) && !ip->info.in_fn)) {
+            cm_message_send("ERROR: Cosim_setup failed to initialize step/in_fn callbacks.");
+            free((void *)ip->info.lib_argv);
+            free((void *)ip->info.sim_argv);
+            free(ip);
+            dlclose(handle);
+            STATIC_VAR(cosim_instance) = NULL;
+            return;
+        }
         if (ins != ip->info.in_count) {
             cm_message_printf("Warning: mismatched XSPICE/co-simulator "
 	                      "input counts: %d/%d.",
@@ -611,7 +624,18 @@ void ucm_d_cosim(ARGS)
         /* Create input queue and output buffer. */
 
         ip->q_index = -1;
-        ip->q_length = (unsigned int)PARAM(queue_size);
+        {
+            int raw_q = PARAM(queue_size);
+            const unsigned int max_q = (1u << 20);
+            if (raw_q <= 0) {
+                ip->q_length = 0;
+            } else if ((unsigned int)raw_q > max_q) {
+                cm_message_send("WARNING: Input queue size clamped to 1048576.");
+                ip->q_length = max_q;
+            } else {
+                ip->q_length = (unsigned int)raw_q;
+            }
+        }
 	ip->in_ports = ins;
 	ip->out_ports = outs;
 	ip->inout_ports = inouts;
@@ -620,8 +644,8 @@ void ucm_d_cosim(ARGS)
                             "number of input ports. Size increased.");
             ip->q_length = ins + inouts + 16;
         }
-        alloc_size = ip->q_length * sizeof (struct pend_in);
-        ip->q = (struct pend_in *)malloc(alloc_size);
+        (void)alloc_size;
+        ip->q = (struct pend_in *)calloc(ip->q_length, sizeof (struct pend_in));
         if (!ip->q)
             goto no_q;
         ip->op_pending = 0;
@@ -670,6 +694,8 @@ void ucm_d_cosim(ARGS)
         return;
     }
     in_vals = (Digital_t *)cm_event_get_ptr(0, 0);
+    if (!in_vals)
+        return;
 
     if (TIME == 0.0) {
         /* Starting, so inputs may be settling. */

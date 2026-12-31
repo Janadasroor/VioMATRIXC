@@ -54,6 +54,16 @@ int main(void) {
     for (int i = 0; i < 4; i++) {
         assert(pthread_join(th[i], NULL) == 0);
     }
+    /* Long (>255-byte) distinct block IDs sharing a prefix must not collide. */
+    char long_a[300], long_b[300];
+    memset(long_a, 'a', 280);
+    memset(long_b, 'a', 280);
+    strcpy(long_a + 280, "_alpha");
+    strcpy(long_b + 280, "_beta");
+    ngSpice_RegisterJitLogicV2(long_a, dummy_v2);
+    assert(viospice_jit_lookup_v2(long_a) == (void *)dummy_v2);
+    assert(viospice_jit_lookup_v2(long_b) == NULL);
+
     printf("viospice_bridge ASan/UBSan test PASSED\n");
     return 0;
 }

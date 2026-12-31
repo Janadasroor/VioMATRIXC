@@ -48,28 +48,22 @@ static JITRegistryNode* jit_registry_head = NULL;
 
 static int jit_id_match(const char* s1, const char* s2) {
     if (!s1 || !s2) return 0;
-    
-    /* Strip quotes if present for comparison */
-    char buf1[256];
-    char buf2[256];
+
+    /* Strip one pair of surrounding double quotes using pointer/length math
+     * so arbitrarily long block_id strings never truncate or collide. */
     const char *p1 = s1;
     const char *p2 = s2;
-    
-    if (*p1 == '\"') p1++;
-    if (*p2 == '\"') p2++;
-    
-    strncpy(buf1, p1, 255);
-    buf1[255] = '\0';
-    strncpy(buf2, p2, 255);
-    buf2[255] = '\0';
-    
-    size_t len1 = strlen(buf1);
-    if (len1 > 0 && buf1[len1 - 1] == '\"') buf1[len1 - 1] = '\0';
-    
-    size_t len2 = strlen(buf2);
-    if (len2 > 0 && buf2[len2 - 1] == '\"') buf2[len2 - 1] = '\0';
-    
-    return strcasecmp(buf1, buf2) == 0;
+    if (*p1 == '"') p1++;
+    if (*p2 == '"') p2++;
+
+    size_t len1 = strlen(p1);
+    if (len1 > 0 && p1[len1 - 1] == '"') len1--;
+    size_t len2 = strlen(p2);
+    if (len2 > 0 && p2[len2 - 1] == '"') len2--;
+
+    if (len1 != len2) return 0;
+    if (len1 == 0) return 1;
+    return strncasecmp(p1, p2, len1) == 0;
 }
 
 VIOSPICE_ENGINE_API

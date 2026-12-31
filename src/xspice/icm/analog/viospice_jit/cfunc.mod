@@ -16,46 +16,56 @@ typedef void (*viospice_jit_v2_func_t)(const char* id, double t, const double* i
 /* Resolve viospice_jit_lookup at runtime so we don't need import libs. */
 #ifdef _WIN32
 #include <windows.h>
-static void* viospice_jit_lookup(const char* block_id) {
-    static void* (*real_lookup)(const char*) = NULL;
-    if (!real_lookup) {
-        HMODULE mod = GetModuleHandleA("libngspice.dll");
-        if (mod) real_lookup = (void* (*)(const char*))GetProcAddress(mod, "viospice_jit_lookup");
+static INIT_ONCE g_jit_lookup_once = INIT_ONCE_STATIC_INIT;
+static void* (*g_real_lookup)(const char*) = NULL;
+static void* (*g_real_lookup_v2)(const char*) = NULL;
+static BOOL CALLBACK jit_lookup_init_cb(PINIT_ONCE once, PVOID param, PVOID *ctx) {
+    (void)once; (void)param; (void)ctx;
+    HMODULE mod = GetModuleHandleA("libngspice.dll");
+    if (mod) {
+        g_real_lookup = (void* (*)(const char*))GetProcAddress(mod, "viospice_jit_lookup");
+        g_real_lookup_v2 = (void* (*)(const char*))GetProcAddress(mod, "viospice_jit_lookup_v2");
     }
-    return real_lookup ? real_lookup(block_id) : NULL;
+    return TRUE;
 }
-static void* viospice_jit_lookup_v2(const char* block_id) {
-    static void* (*real_lookup)(const char*) = NULL;
-    if (!real_lookup) {
-        HMODULE mod = GetModuleHandleA("libngspice.dll");
-        if (mod) real_lookup = (void* (*)(const char*))GetProcAddress(mod, "viospice_jit_lookup_v2");
-    }
-    return real_lookup ? real_lookup(block_id) : NULL;
+static void jit_lookup_ensure_init(void) {
+    InitOnceExecuteOnce(&g_jit_lookup_once, jit_lookup_init_cb, NULL, NULL);
 }
 #else
 #include <dlfcn.h>
+#include <pthread.h>
 #ifndef RTLD_DEFAULT
 #define RTLD_DEFAULT ((void *) 0)
 #endif
-static void* viospice_jit_lookup(const char* block_id) {
-    static void* (*real_lookup)(const char*) = NULL;
-    if (!real_lookup) {
-        void* handle = dlopen("libngspice.so", RTLD_LAZY | RTLD_LOCAL);
-        if (handle) real_lookup = (void* (*)(const char*))dlsym(handle, "viospice_jit_lookup");
-        if (!real_lookup) real_lookup = (void* (*)(const char*))dlsym(RTLD_DEFAULT, "viospice_jit_lookup");
+static pthread_once_t g_jit_lookup_once = PTHREAD_ONCE_INIT;
+static void* (*g_real_lookup)(const char*) = NULL;
+static void* (*g_real_lookup_v2)(const char*) = NULL;
+static void jit_lookup_init_cb(void) {
+#ifdef RTLD_NOLOAD
+    void* handle = dlopen("libngspice.so", RTLD_LAZY | RTLD_LOCAL | RTLD_NOLOAD);
+#else
+    void* handle = NULL;
+#endif
+    if (handle) {
+        g_real_lookup = (void* (*)(const char*))dlsym(handle, "viospice_jit_lookup");
+        g_real_lookup_v2 = (void* (*)(const char*))dlsym(handle, "viospice_jit_lookup_v2");
+        dlclose(handle);
     }
-    return real_lookup ? real_lookup(block_id) : NULL;
+    if (!g_real_lookup) g_real_lookup = (void* (*)(const char*))dlsym(RTLD_DEFAULT, "viospice_jit_lookup");
+    if (!g_real_lookup_v2) g_real_lookup_v2 = (void* (*)(const char*))dlsym(RTLD_DEFAULT, "viospice_jit_lookup_v2");
 }
-static void* viospice_jit_lookup_v2(const char* block_id) {
-    static void* (*real_lookup)(const char*) = NULL;
-    if (!real_lookup) {
-        void* handle = dlopen("libngspice.so", RTLD_LAZY | RTLD_LOCAL);
-        if (handle) real_lookup = (void* (*)(const char*))dlsym(handle, "viospice_jit_lookup_v2");
-        if (!real_lookup) real_lookup = (void* (*)(const char*))dlsym(RTLD_DEFAULT, "viospice_jit_lookup_v2");
-    }
-    return real_lookup ? real_lookup(block_id) : NULL;
+static void jit_lookup_ensure_init(void) {
+    (void)pthread_once(&g_jit_lookup_once, jit_lookup_init_cb);
 }
 #endif
+static void* viospice_jit_lookup(const char* block_id) {
+    jit_lookup_ensure_init();
+    return g_real_lookup ? g_real_lookup(block_id) : NULL;
+}
+static void* viospice_jit_lookup_v2(const char* block_id) {
+    jit_lookup_ensure_init();
+    return g_real_lookup_v2 ? g_real_lookup_v2(block_id) : NULL;
+}
 
 void cm_viospice_jit_block(ARGS) {
     int i, size;
@@ -125,10 +135,10 @@ void cm_viospice_jit_block(ARGS) {
         memset(jacobian, 0, (size_t)size * sizeof(double));
         jit_v2_func(block_id, TIME, (const double*)inputs, &base_output, jacobian);
 
-        OUTPUT(out) = base_output;
+        OUTPUT(out) = isfinite(base_output) ? base_output : 0.0;
         if (has_partial) {
             for (i = 0; i < size; i++) {
-                PARTIAL(out, in[i]) = jacobian[i];
+                PARTIAL(out, in[i]) = isfinite(jacobian[i]) ? jacobian[i] : 0.0;
             }
         }
         if (heap_jac) free(jacobian);
@@ -141,17 +151,24 @@ void cm_viospice_jit_block(ARGS) {
 
     if (jit_func) {
         base_output = jit_func(TIME, (const double*)inputs);
+        if (!isfinite(base_output)) base_output = 0.0;
         OUTPUT(out) = base_output;
 
         if (has_partial) {
             for (i = 0; i < size; i++) {
                 double saved = inputs[i];
+                if (!isfinite(saved)) {
+                    PARTIAL(out, in[i]) = 0.0;
+                    continue;
+                }
                 double delta = 1e-6 * fmax(1.0, fabs(saved));
                 double perturbed_output;
+                double deriv;
 
                 inputs[i] = saved + delta;
                 perturbed_output = jit_func(TIME, (const double*)inputs);
-                PARTIAL(out, in[i]) = (perturbed_output - base_output) / delta;
+                deriv = (perturbed_output - base_output) / delta;
+                PARTIAL(out, in[i]) = isfinite(deriv) ? deriv : 0.0;
                 inputs[i] = saved;
             }
         }
