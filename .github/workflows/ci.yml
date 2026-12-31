@@ -373,6 +373,6 @@ jobs:
 
       - name: Build and run viospice_bridge ASan/UBSan test
         run: |
-          gcc -fsanitize=address,undefined -fno-omit-frame-pointer -fPIC -Wall -Wextra -O1 -pthread \
+          gcc -fsanitize=address,undefined -fno-omit-frame-pointer -fPIC -Wall -Wextra -Werror -O1 -pthread \
             src/viospice_bridge.c tests/test_viospice_bridge_asan.c -o test_viospice_bridge_asan
           ./test_viospice_bridge_asan
