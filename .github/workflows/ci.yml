@@ -362,3 +362,17 @@ jobs:
             android-dist/libngspice-arm64-v8a.so
             android-dist/libngspice-x86_64.so
             android-dist/SHA256SUMS.txt
+
+  # ------------------------------------------------------------------
+  # ASan + UBSan: viospice_bridge thread-safety & NULL-guard check
+  # ------------------------------------------------------------------
+  asan-ubsan:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build and run viospice_bridge ASan/UBSan test
+        run: |
+          gcc -fsanitize=address,undefined -fno-omit-frame-pointer -fPIC -Wall -Wextra -O1 -pthread \
+            src/viospice_bridge.c tests/test_viospice_bridge_asan.c -o test_viospice_bridge_asan
+          ./test_viospice_bridge_asan
