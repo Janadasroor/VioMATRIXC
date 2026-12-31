@@ -4,6 +4,11 @@ on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      include_macos:
+        description: "Include macOS ARM64 build (off by default to avoid runner queue delays)"
+        type: boolean
+        default: false
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -115,6 +120,7 @@ jobs:
   # ------------------------------------------------------------------
   macos:
     name: Package (macOS arm64)
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.include_macos }}
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
