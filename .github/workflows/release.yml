@@ -198,7 +198,7 @@ jobs:
       - name: Configure & Build (console CLI)
         run: |
           mkdir -p build-console
-          (cd build-console && ../configure --with-wingui=no --enable-cider --enable-vicompat --disable-openmp)
+          (cd build-console && ../configure --with-wingui=no --with-readline=no --enable-cider --enable-vicompat --disable-openmp)
           mingw32-make -j$(nproc) -C build-console
 
       - name: Stage binaries, DLLs, and code models
@@ -208,6 +208,9 @@ jobs:
             cp build-console/src/ngspice_con.exe build-shared/staging/bin/ngspice.exe
           elif [ -f build-console/src/ngspice.exe ]; then
             cp build-console/src/ngspice.exe build-shared/staging/bin/ngspice.exe
+          else
+            echo "ERROR: ngspice console binary not found" >&2
+            exit 1
           fi
           for dll in libgcc_s_seh-1.dll libwinpthread-1.dll libstdc++-6.dll; do
             if [ -f "/mingw64/bin/$dll" ]; then
@@ -220,6 +223,7 @@ jobs:
             fi
           done
           cp build-shared/src/include/ngspice/config.h build-shared/staging/include/ngspice/config.h
+          build-shared/staging/bin/ngspice.exe --version
 
       - name: Package
         shell: pwsh
