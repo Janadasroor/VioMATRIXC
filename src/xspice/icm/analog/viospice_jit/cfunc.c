@@ -96,7 +96,7 @@ void cm_viospice_jit_block(Mif_Private_t *mif_private) {
     }
 
     for (i = 0; i < size; i++) {
-        inputs[i] = mif_private->conn[0]->port[i]->input.rvalue;
+        inputs[i] = mif_private->conn[0]->port[i] ? mif_private->conn[0]->port[i]->input.rvalue : 0.0;
     }
 
     has_partial = (mif_private && mif_private->conn && mif_private->conn[1] &&
@@ -104,7 +104,12 @@ void cm_viospice_jit_block(Mif_Private_t *mif_private) {
                    mif_private->conn[1]->port[0]->partial &&
                    mif_private->conn[1]->port[0]->partial[0].port);
 
-    block_id = mif_private->param[0]->is_null ? "default" : mif_private->param[0]->element[0].svalue;
+    if (mif_private->param && mif_private->param[0] && !mif_private->param[0]->is_null &&
+        mif_private->param[0]->element && mif_private->param[0]->element[0].svalue) {
+        block_id = mif_private->param[0]->element[0].svalue;
+    } else {
+        block_id = "default";
+    }
 
     /* Try V2 first (analytic Jacobian) */
     jit_v2_func = (viospice_jit_v2_func_t)viospice_jit_lookup_v2(block_id);
@@ -118,6 +123,8 @@ void cm_viospice_jit_block(Mif_Private_t *mif_private) {
             }
             heap_jac = 1;
         }
+        base_output = 0.0;
+        memset(jacobian, 0, (size_t)size * sizeof(double));
         jit_v2_func(block_id, mif_private->circuit.time, (const double*)inputs, &base_output, jacobian);
 
         mif_private->conn[1]->port[0]->output.rvalue = base_output;

@@ -13,14 +13,19 @@
 #include <string.h>
 #include <stdbool.h>
 #include <strings.h>
-#if !defined(_WIN32) && !defined(__CYGWIN__)
+#if !defined(_WIN32)
 #include <pthread.h>
 static pthread_mutex_t jit_registry_mutex = PTHREAD_MUTEX_INITIALIZER;
 #define JIT_LOCK()   pthread_mutex_lock(&jit_registry_mutex)
 #define JIT_UNLOCK() pthread_mutex_unlock(&jit_registry_mutex)
 #else
-#define JIT_LOCK()   ((void)0)
-#define JIT_UNLOCK() ((void)0)
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+static SRWLOCK jit_registry_lock = SRWLOCK_INIT;
+#define JIT_LOCK()   AcquireSRWLockExclusive(&jit_registry_lock)
+#define JIT_UNLOCK() ReleaseSRWLockExclusive(&jit_registry_lock)
 #endif
 
 #if defined(_WIN32) || defined(__CYGWIN__)

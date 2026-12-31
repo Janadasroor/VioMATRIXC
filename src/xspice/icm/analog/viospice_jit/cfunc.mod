@@ -94,7 +94,7 @@ void cm_viospice_jit_block(ARGS) {
     }
 
     for (i = 0; i < size; i++) {
-        inputs[i] = INPUT(in[i]);
+        inputs[i] = mif_private->conn[0]->port[i] ? INPUT(in[i]) : 0.0;
     }
 
     has_partial = (mif_private && mif_private->conn && mif_private->conn[1] &&
@@ -102,7 +102,12 @@ void cm_viospice_jit_block(ARGS) {
                    mif_private->conn[1]->port[0]->partial &&
                    mif_private->conn[1]->port[0]->partial[0].port);
 
-    block_id = PARAM_NULL(jit_id) ? "default" : PARAM(jit_id);
+    if (mif_private->param && mif_private->param[0] && !PARAM_NULL(jit_id)) {
+        const char *param_id = PARAM(jit_id);
+        block_id = param_id ? param_id : "default";
+    } else {
+        block_id = "default";
+    }
 
     /* Try V2 first (analytic Jacobian) */
     jit_v2_func = (viospice_jit_v2_func_t)viospice_jit_lookup_v2(block_id);
@@ -116,6 +121,8 @@ void cm_viospice_jit_block(ARGS) {
             }
             heap_jac = 1;
         }
+        base_output = 0.0;
+        memset(jacobian, 0, (size_t)size * sizeof(double));
         jit_v2_func(block_id, TIME, (const double*)inputs, &base_output, jacobian);
 
         OUTPUT(out) = base_output;
