@@ -151,25 +151,40 @@ void cm_viospice_jit_block(ARGS) {
 
     if (jit_func) {
         base_output = jit_func(TIME, (const double*)inputs);
-        if (!isfinite(base_output)) base_output = 0.0;
-        OUTPUT(out) = base_output;
-
-        if (has_partial) {
-            for (i = 0; i < size; i++) {
-                double saved = inputs[i];
-                if (!isfinite(saved)) {
+        if (!isfinite(base_output)) {
+            OUTPUT(out) = 0.0;
+            if (has_partial) {
+                for (i = 0; i < size; i++) {
                     PARTIAL(out, in[i]) = 0.0;
-                    continue;
                 }
-                double delta = 1e-6 * fmax(1.0, fabs(saved));
-                double perturbed_output;
-                double deriv;
+            }
+        } else {
+            OUTPUT(out) = base_output;
+            if (has_partial) {
+                for (i = 0; i < size; i++) {
+                    double saved = inputs[i];
+                    if (!isfinite(saved)) {
+                        PARTIAL(out, in[i]) = 0.0;
+                        continue;
+                    }
+                    double delta = 1e-6 * fmax(1.0, fabs(saved));
+                    double f_plus, f_minus, deriv = 0.0;
 
-                inputs[i] = saved + delta;
-                perturbed_output = jit_func(TIME, (const double*)inputs);
-                deriv = (perturbed_output - base_output) / delta;
-                PARTIAL(out, in[i]) = isfinite(deriv) ? deriv : 0.0;
-                inputs[i] = saved;
+                    inputs[i] = saved + delta;
+                    f_plus = jit_func(TIME, (const double*)inputs);
+                    inputs[i] = saved - delta;
+                    f_minus = jit_func(TIME, (const double*)inputs);
+                    inputs[i] = saved;
+
+                    if (isfinite(f_plus) && isfinite(f_minus)) {
+                        deriv = (f_plus - f_minus) / (2.0 * delta);
+                    } else if (isfinite(f_plus)) {
+                        deriv = (f_plus - base_output) / delta;
+                    } else if (isfinite(f_minus)) {
+                        deriv = (base_output - f_minus) / delta;
+                    }
+                    PARTIAL(out, in[i]) = isfinite(deriv) ? deriv : 0.0;
+                }
             }
         }
     } else {
