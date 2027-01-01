@@ -19,7 +19,7 @@ typedef void (*viospice_jit_v2_func_t)(const char* id, double t, const double* i
 static INIT_ONCE g_jit_lookup_once = INIT_ONCE_STATIC_INIT;
 static void* (*g_real_lookup)(const char*) = NULL;
 static void* (*g_real_lookup_v2)(const char*) = NULL;
-static BOOL CALLBACK jit_lookup_init_cb(PINIT_ONCE once, PVOID param, PVOID *ctx) {
+static BOOL WINAPI jit_lookup_init_cb(PINIT_ONCE once, PVOID param, PVOID *ctx) {
     (void)once; (void)param; (void)ctx;
     HMODULE mod = GetModuleHandleA("libngspice.dll");
     if (mod) {
