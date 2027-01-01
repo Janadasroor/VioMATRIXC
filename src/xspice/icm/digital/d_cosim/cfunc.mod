@@ -268,6 +268,10 @@ static void output(struct instance *ip, ARGS)
         delay = 1e-12;
     }
     out_vals = (Digital_t *)cm_event_get_ptr(1, 0);
+    if (!out_vals) {
+        ip->op_pending = 0;
+        return;
+    }
 
     /* Output to d_out. */
 
